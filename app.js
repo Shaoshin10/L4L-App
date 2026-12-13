@@ -36,7 +36,7 @@ function loginScreen(notice=''){
  enterApp(id);
  }catch(err){if(g===generation){reset();loginScreen(err.message)}}finally{submit.disabled=false;pass.value=''}
  }},field('E-Mail-Adresse',email),field('Passwort',pass),submit);
- show(h('Willkommen bei Learn4Life'),card(p('Nur freigeschaltete Benutzerkonten. Keine öffentliche Registrierung.'),notice?p(notice,'notice'):null,!api.configured?p('Zuerst config.js mit Projekt-URL und Publishable Key einrichten.','error'):null,form),p('Learn4Life benötigt eine Internetverbindung. Nach einem vollständigen Neuladen ist eine erneute Anmeldung erforderlich.','notice'));if(!api.configured)submit.disabled=true;
+ show(h('Willkommen bei Learn4Life'),card(p('Nur freigeschaltete Benutzerkonten. Keine öffentliche Registrierung.'),notice?p(notice,'notice'):null,!api.configured?p('Zuerst config.js mit Projekt-URL und Publishable Key einrichten.','error'):null,form));if(!api.configured)submit.disabled=true;
 }
 function passwordScreen(address){
  view='password';nav.hidden=true;const g=++generation;
