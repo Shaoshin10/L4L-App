@@ -22,36 +22,47 @@ async function loadProfile(id){
  if(list.length!==1||!list[0].active)throw new Error('Konto nicht für Learn4Life freigeschaltet.');return list[0];
 }
 function enterApp(id){target=profile.role==='youth'?id:null;message('Angemeldet · Online');go(profile.role==='parent'?'schedule':'home')}
+// Nur die zuletzt erfolgreich verwendete E-Mail merken, getrennt je App-Pfad.
+const emailStorageKey='l4l:last-email:'+location.pathname.replace(/\/index\.html$/i,'/').replace(/\/?$/,'/');
+function rememberedEmail(){try{return localStorage.getItem(emailStorageKey)||''}catch{return ''}}
+function rememberEmail(address){try{localStorage.setItem(emailStorageKey,address)}catch{/* Anmeldung bleibt auch ohne Browserspeicher möglich. */}}
+function forgetEmail(){try{localStorage.removeItem(emailStorageKey)}catch{/* Speicher eventuell nicht verfügbar. */}}
 function loginScreen(notice=''){
  nav.hidden=true;const email=e('input',{type:'email',required:true,autocomplete:'username',placeholder:'name@beispiel.de'}),pass=e('input',{type:'password',required:true,autocomplete:'current-password'}),submit=e('button',{type:'submit',text:'Anmelden'});
+ email.value=rememberedEmail();
+ const forget=btn('Gespeicherte E-Mail vergessen',()=>{forgetEmail();email.value='';forget.hidden=true;email.focus()},'secondary');forget.hidden=!email.value;
  const form=e('form',{class:'login-form',onsubmit:async ev=>{
- ev.preventDefault();submit.disabled=true;const g=++generation;try{
+ ev.preventDefault();submit.disabled=true;forget.disabled=true;const g=++generation;try{
  const address=email.value.trim(),id=await api.login(address,pass.value);pass.value='';const account=await loadProfile(id);if(g!==generation)return;
- profile=account;
+ profile=account;rememberEmail(address);
  if(profile.role!=='parent'){
   const allowed=await api.confirmPasswordChange();if(g!==generation)return;
   if(allowed!==true){if(!profile.password_required_since)throw new Error('Sitzung nicht freigeschaltet. Bitte erneut anmelden.');passwordScreen(address);return;}
   profile=await loadProfile(id);if(g!==generation)return;
  }
  enterApp(id);
- }catch(err){if(g===generation){reset();loginScreen(err.message)}}finally{submit.disabled=false;pass.value=''}
- }},field('E-Mail-Adresse',email),field('Passwort',pass),submit);
+ }catch(err){if(g===generation){reset();loginScreen(err.message)}}finally{submit.disabled=false;forget.disabled=false;pass.value=''}
+ }},field('E-Mail-Adresse',email),field('Passwort',pass),submit,forget);
  show(h('Willkommen bei Learn4Life'),card(p('Nur freigeschaltete Benutzerkonten. Keine öffentliche Registrierung.'),notice?p(notice,'notice'):null,!api.configured?p('Zuerst config.js mit Projekt-URL und Publishable Key einrichten.','error'):null,form));if(!api.configured)submit.disabled=true;
 }
 function passwordScreen(address){
  view='password';nav.hidden=true;const g=++generation;
  const old=e('input',{type:'password',required:true,autocomplete:'current-password'}),fresh=e('input',{type:'password',required:true,minlength:12,autocomplete:'new-password'}),repeat=e('input',{type:'password',required:true,minlength:12,autocomplete:'new-password'}),submit=e('button',{type:'submit',text:'Passwort ändern'}),feedback=p('','error');feedback.hidden=true;
+ const passwordFields=[old,fresh,repeat];
+ const toggle=e('button',{type:'button',class:'secondary full','aria-pressed':'false',text:'Passwörter anzeigen'});
+ function setPasswordVisibility(visible){for(const input of passwordFields)input.type=visible?'text':'password';toggle.setAttribute('aria-pressed',String(visible));toggle.textContent=visible?'Passwörter verbergen':'Passwörter anzeigen'}
+ toggle.addEventListener('click',()=>setPasswordVisibility(toggle.getAttribute('aria-pressed')!=='true'));
  const fail=t=>{feedback.textContent=t;feedback.hidden=false};
  const form=e('form',{class:'login-form',onsubmit:async ev=>{
  ev.preventDefault();if(busy)return;feedback.hidden=true;
  if(fresh.value!==repeat.value)return fail('Die neuen Passwörter stimmen nicht überein.');
  if(fresh.value.length<12||new TextEncoder().encode(fresh.value).length>72)return fail('Bitte mindestens 12 Zeichen und höchstens 72 UTF-8-Bytes verwenden.');
  if(fresh.value===old.value)return fail('Bitte ein anderes Passwort als dein Startpasswort wählen.');
- busy=true;submit.disabled=true;let changed=false;
+ busy=true;submit.disabled=true;setPasswordVisibility(false);toggle.disabled=true;let changed=false;
  try{await api.changePassword(old.value,fresh.value);changed=true;try{await api.logout()}catch{}if(g!==generation)return;reset();loginScreen('Passwort geändert. Melde dich jetzt mit deinem neuen Passwort an.');message('Neue Anmeldung erforderlich.');}
  catch(err){if(g===generation){if(changed||!api.userId()){reset();loginScreen('Bitte erneut anmelden. Falls das Passwort bereits geändert wurde, verwende dein neues Passwort.');}else fail(err.message)}}
- finally{old.value='';fresh.value='';repeat.value='';submit.disabled=false;if(g===generation)busy=false;}
- }},field('Bisheriges Passwort',old),field('Neues Passwort',fresh),field('Neues Passwort wiederholen',repeat),feedback,submit);
+ finally{old.value='';fresh.value='';repeat.value='';submit.disabled=false;toggle.disabled=false;setPasswordVisibility(false);if(g===generation)busy=false;}
+ }},field('Bisheriges Passwort',old),field('Neues Passwort',fresh),field('Neues Passwort wiederholen',repeat),toggle,feedback,submit);
  show(h('Lege dein eigenes Passwort fest'),card(p('Hallo, '+profile.nickname+'! Bevor du Learn4Life nutzen kannst, musst du dein Startpasswort ändern.'),p('Mindestens 12 Zeichen. Verwende ein eigenes, einzigartiges Passwort.','notice'),form,btn('Abmelden',async()=>{if(busy)return;if(view==='question-edit'&&!confirm('Nicht gespeicherte Fragenänderung verwerfen?'))return;try{await api.logout()}catch{}finally{reset();loginScreen()}},'secondary full')),p('Dein neues Passwort wird von Supabase verwaltet und ist für Mitarbeitende nicht einsehbar.','notice'));
 }
 function navigation(){nav.hidden=false;const links=profile.role==='staff'?[['home','Start'],['evaluations','Auswertungen'],['schedule','Wochenplan'],['inbox','Postfach'+countSuffix()]]:profile.role==='youth'?[['home','Start'],['diary','Tagebuch'],['schedule','Wochenplan'],['complaint','Gedankenschmiede']]:[['schedule','Wochenplan']];nav.replaceChildren(...links.map(([v,t])=>{const b=btn(t,()=>go(v));if(v===view)b.setAttribute('aria-current','page');if(v==='inbox')b.id='complaint-nav';return b}),btn('Abmelden',async()=>{if(busy)return;if(view==='question-edit'&&!confirm('Nicht gespeicherte Fragenänderung verwerfen?'))return;try{await api.logout()}catch{}finally{reset();loginScreen();message('Abgemeldet')}}));}
